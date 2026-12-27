@@ -69,70 +69,49 @@ export function SetupGuideView() {
 
   return (
     <section
-      aria-label="Setup, GitHub, and APK sideload guide"
+      aria-label="GitHub Actions, APK build, and Usage Access guide"
       className="mx-auto flex max-w-4xl flex-col gap-8"
     >
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold tracking-tight text-[#111827] sm:text-3xl">
-          GitHub, Build &amp; Sideload Guide
+          Build, Install &amp; Usage Access Guide
         </h1>
         <p className="max-w-[65ch] text-[15px] leading-relaxed text-[#5C6470]">
-          Follow these steps to push the Android project to your own GitHub repository, compile the debug APK, and install it on your phone.
+          Sync these updated files to your GitHub repository to build the APK automatically with GitHub Actions, then grant Usage Access on your phone so Android reports real mobile and Wi-Fi internet usage.
         </p>
       </div>
 
       <div className="divide-y divide-[#E5E7EB] border-y border-[#E5E7EB]">
-        <article className="flex flex-col gap-4 py-7">
-          <div className="flex flex-col gap-1.5">
-            <h2 className="text-lg font-semibold text-[#111827]">
-              01. Push to GitHub
-            </h2>
-            <p className="max-w-[65ch] text-sm leading-relaxed text-[#5C6470]">
-              This workspace cannot authenticate to GitHub or create repositories on your behalf. After downloading and unzipping <code className="font-mono text-[#111827]">data-tracker-android.zip</code>, run one of the options below inside the unzipped folder (or use the AI Studio GitHub button in chat to sync the full workspace).
-            </p>
-          </div>
-
-          <CommandBlock
-            id="gh-cli"
-            label="Option A · GitHub CLI (requires gh auth login)"
-            copiedId={copiedId}
-            onCopy={handleCopy}
-            command={`cd data-tracker-android
-git init
-git add .
-git commit -m "Initial commit: Data Tracker Android app"
-git branch -M main
-gh repo create data-tracker-android --private --source=. --remote=origin --push`}
-          />
-
-          <CommandBlock
-            id="git-remote"
-            label="Option B · Standard Git (requires SSH key or Personal Access Token)"
-            copiedId={copiedId}
-            onCopy={handleCopy}
-            command={`cd data-tracker-android
-git init
-git add .
-git commit -m "Initial commit: Data Tracker Android app"
-git branch -M main
-git remote add origin https://github.com/<your-username>/data-tracker-android.git
-git push -u origin main`}
-          />
+        <article className="flex flex-col gap-3 py-7">
+          <h2 className="text-lg font-semibold text-[#111827]">
+            01. Build the APK on GitHub Actions
+          </h2>
+          <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#111827]">
+            <li>
+              Sync this workspace to your GitHub repository using the GitHub button in AI Studio (the fixed <code className="font-mono">.github/workflows/main.yml</code> is already included).
+            </li>
+            <li>
+              Open the <strong>Actions</strong> tab on GitHub and wait for <strong>Build Android Debug APK</strong> to finish.
+            </li>
+            <li>
+              Under <strong>Artifacts</strong>, download <code className="font-mono">data-tracker-debug-apk</code> and unzip it to get <code className="font-mono">app-debug.apk</code>.
+            </li>
+          </ol>
         </article>
 
         <article className="flex flex-col gap-3 py-7">
           <h2 className="text-lg font-semibold text-[#111827]">
-            02. Open in Android Studio
+            02. Grant Usage Access on Your Phone
           </h2>
           <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#111827]">
             <li>
-              Unzip <code className="font-mono">data-tracker-android.zip</code> and launch Android Studio (Ladybug or newer).
+              Install <code className="font-mono">app-debug.apk</code> on your phone and open <strong>Data Tracker</strong>.
             </li>
             <li>
-              Choose <strong>File → Open…</strong> and select the <code className="font-mono">data-tracker-android</code> folder containing <code className="font-mono">settings.gradle.kts</code>.
+              Tap <strong>Open Usage Access Settings</strong> on the top prompt banner.
             </li>
             <li>
-              Wait for Gradle Sync to finish. Because <code className="font-mono">gradle/wrapper/gradle-wrapper.properties</code> targets Gradle 8.11.1 without a synthetic wrapper JAR, Android Studio automatically downloads and configures the wrapper during sync.
+              Find <strong>Data Tracker</strong>, switch <strong>Allow usage tracking</strong> on, and return to the app. Daily totals, billing-cycle progress, and per-app mobile/Wi-Fi usage load immediately.
             </li>
           </ol>
         </article>
@@ -140,40 +119,30 @@ git push -u origin main`}
         <article className="flex flex-col gap-4 py-7">
           <div className="flex flex-col gap-1.5">
             <h2 className="text-lg font-semibold text-[#111827]">
-              03. Build the Debug APK
+              03. Optional Local Build &amp; USB Install
             </h2>
             <p className="max-w-[65ch] text-sm leading-relaxed text-[#5C6470]">
-              In Android Studio, select <strong>Build → Build Bundle(s) / APK(s) → Build APK(s)</strong>. The APK is written to <code className="font-mono text-[#111827]">app/build/outputs/apk/debug/app-debug.apk</code>. If you prefer building from the terminal with Gradle installed locally:
+              If you prefer compiling from your own computer or installing over USB with <code className="font-mono text-[#111827]">adb</code>:
             </p>
           </div>
 
           <CommandBlock
             id="gradle-build"
-            label="Terminal · Generate wrapper once, then assemble debug APK"
+            label="Build debug APK locally"
             copiedId={copiedId}
             onCopy={handleCopy}
-            command={`gradle wrapper --gradle-version 8.11.1
+            command={`cd android
+gradle wrapper --gradle-version 8.11.1
 ./gradlew assembleDebug`}
           />
-        </article>
-
-        <article className="flex flex-col gap-4 py-7">
-          <div className="flex flex-col gap-1.5">
-            <h2 className="text-lg font-semibold text-[#111827]">
-              04. Sideload onto Your Android Phone
-            </h2>
-            <p className="max-w-[65ch] text-sm leading-relaxed text-[#5C6470]">
-              Install via USB with <code className="font-mono text-[#111827]">adb</code>, or transfer <code className="font-mono text-[#111827]">app-debug.apk</code> directly to your phone and open it from your Files app (allowing installs from unknown sources for that app when prompted).
-            </p>
-          </div>
 
           <CommandBlock
             id="adb-install"
-            label="USB install · Requires Developer Options & USB Debugging enabled"
+            label="Install over USB via adb"
             copiedId={copiedId}
             onCopy={handleCopy}
             command={`adb devices
-adb install -r app/build/outputs/apk/debug/app-debug.apk`}
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk`}
           />
         </article>
       </div>

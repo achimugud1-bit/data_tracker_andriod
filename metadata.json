@@ -1,6 +1,6 @@
 {
   "name": "Data Tracker",
-  "description": "Offline-first Kotlin & Jetpack Compose Android data tracker using Room SQLite, paired with an interactive web preview, source file inspector, and one-click ZIP export.",
+  "description": "Offline-first Android mobile & Wi-Fi internet data usage tracker built with Kotlin, Jetpack Compose, NetworkStatsManager, TrafficStats, and Room SQLite.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

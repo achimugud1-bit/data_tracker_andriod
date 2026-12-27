@@ -10,7 +10,7 @@ import {
 } from './utils/androidProject';
 
 const DEFAULT_FILE =
-  'app/src/main/java/com/example/datatracker/ui/TrackerScreen.kt';
+  'app/src/main/java/com/example/datatracker/ui/DataUsageScreen.kt';
 
 export default function App() {
   const projectFiles = useMemo(() => getAndroidProjectFiles(), []);

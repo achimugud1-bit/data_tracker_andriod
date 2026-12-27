@@ -1,71 +1,36 @@
-# Data Tracker (Android)
+# Data Tracker (Android Internet Data Usage)
 
-Minimal, offline-first Android data tracker built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **Room SQLite**.
+Offline-first Android **mobile & Wi-Fi internet data usage tracker** built with **Kotlin**, **Jetpack Compose**, **Material 3**, **NetworkStatsManager**, **TrafficStats**, and **Room SQLite**.
 
 - **Package ID:** `com.example.datatracker`
 - **Min SDK:** 26 (Android 8.0) · **Target / Compile SDK:** 35 (Android 15)
 - **Toolchain:** Gradle 8.11.1 · AGP 8.8.0 · Kotlin 2.1.0 · KSP 2.1.0-1.0.29 · Room 2.7.0 · Compose BOM 2025.01.00
 
-## Core Loop
+## What It Tracks
 
-1. Enter a **label** and a **numeric value** (integers or decimals, positive or negative).
-2. Accept the pre-filled current **date and time**, or tap either button to adjust via Material 3 pickers.
-3. Tap **Save Entry** to store the record in on-device Room SQLite storage (`data_tracker.db`).
-4. Review entries newest-first and delete any row with one tap (including an **Undo** snackbar).
+1. **Mobile, Wi-Fi & Combined totals** with download (`rxBytes`) and upload (`txBytes`) breakdown.
+2. **Time ranges**: Today, Last 7 Days, and Billing Cycle (configurable start day 1–28).
+3. **Monthly data limit bar** with configurable GB cap and warning percentage stored in Room (`internet_data_tracker.db`).
+4. **Per-app internet usage** sorted highest-first using `NetworkStatsManager.querySummary` and `PackageManager` labels.
+5. **Daily usage breakdown** plus offline Room snapshots saved automatically on refresh.
+6. **Zero-permission fallback**: Shows live `TrafficStats` totals since last reboot until **Usage Access** is granted.
 
-## Open in Android Studio
+## Required Permission After Install
 
-> **Note on the Gradle Wrapper JAR:** This project includes `gradle/wrapper/gradle-wrapper.properties` targeting Gradle `8.11.1`, without a pre-generated binary `gradle-wrapper.jar`. Opening the folder in Android Studio automatically syncs Gradle. If you prefer building purely from the command line, run `gradle wrapper --gradle-version 8.11.1` once (requires Gradle installed locally).
+When you open the app on your phone for the first time, tap **Open Usage Access Settings** and enable **Data Tracker** in **Settings → Usage access**. Return to the app and it automatically refreshes with real historical mobile and Wi-Fi usage.
 
-1. Launch **Android Studio** (Ladybug or newer).
-2. Choose **File → Open…** and select this folder.
-3. Wait for Gradle Sync and SDK resolution to finish.
+## Build via GitHub Actions
 
-## Build the Debug APK
+Push this repository to GitHub (the included `.github/workflows/main.yml` builds automatically on pushes to `main` or manual dispatch):
 
-**From Android Studio:**
+1. Open the **Actions** tab on GitHub.
+2. Select the latest **Build Android Debug APK** run.
+3. Download **`data-tracker-debug-apk`** under **Artifacts**, unzip it, and install `app-debug.apk` on your phone.
 
-- Click **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-- Find the APK at `app/build/outputs/apk/debug/app-debug.apk`.
-
-**From the command line:**
+## Build Locally in Android Studio or CLI
 
 ```bash
 gradle wrapper --gradle-version 8.11.1   # once, if gradlew is missing
 ./gradlew assembleDebug
-```
-
-## Sideload onto Your Android Phone
-
-### Option A: USB with `adb`
-
-1. Enable **Developer Options** and **USB Debugging** on your phone.
-2. Connect via USB and confirm the device is listed:
-   ```bash
-   adb devices
-   ```
-3. Install the debug APK:
-   ```bash
-   adb install -r app/build/outputs/apk/debug/app-debug.apk
-   ```
-
-### Option B: Direct Transfer
-
-1. Copy `app/build/outputs/apk/debug/app-debug.apk` to your phone (USB, Quick Share, or Drive).
-2. Tap the APK in your phone's Files app and allow installing unknown apps for that app when prompted.
-
-## Push to GitHub
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: Data Tracker Android app"
-git branch -M main
-
-# Option 1: GitHub CLI (requires `gh auth login`)
-gh repo create data-tracker-android --private --source=. --remote=origin --push
-
-# Option 2: Standard Git (requires SSH key or Personal Access Token)
-git remote add origin https://github.com/<your-username>/data-tracker-android.git
-git push -u origin main
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```

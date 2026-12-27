@@ -1,235 +1,295 @@
-export interface DataEntry {
-  id: number;
+export type NetworkFilter = 'mobile' | 'wifi' | 'all';
+export type TimeRange = 'today' | 'week' | 'cycle';
+
+export interface PlanSettings {
+  monthlyLimitGb: number;
+  cycleStartDay: number;
+  warningPercent: number;
+}
+
+export interface ByteTotals {
+  rxBytes: number;
+  txBytes: number;
+}
+
+export interface AppUsageItem {
+  id: string;
+  appName: string;
+  rxBytes: number;
+  txBytes: number;
+}
+
+export interface DailyUsageItem {
+  dateKey: string;
   label: string;
-  value: number;
-  timestampMillis: number;
+  rxBytes: number;
+  txBytes: number;
 }
 
-export interface EntryValidationResult {
+export interface UsageReport {
+  hasUsageAccess: boolean;
+  totals: ByteTotals;
+  appBreakdown: AppUsageItem[];
+  dailyBreakdown: DailyUsageItem[];
+}
+
+export interface PlanValidationResult {
   valid: boolean;
-  label?: string;
-  value?: number;
-  labelError: string | null;
-  valueError: string | null;
+  settings?: PlanSettings;
+  error: string | null;
 }
 
-export const STORAGE_KEY = 'data-tracker.entries.v1';
+export interface LimitStatus {
+  ratio: number;
+  percent: number;
+  state: 'normal' | 'warning' | 'over';
+  message: string;
+}
 
-export function validateEntryInput(
-  labelInput: string,
-  valueInput: string,
-): EntryValidationResult {
-  const trimmedLabel = labelInput.trim();
-  const trimmedValue = valueInput.trim();
+const BYTES_PER_KB = 1024;
+const BYTES_PER_MB = 1024 * 1024;
+const BYTES_PER_GB = 1024 * 1024 * 1024;
 
-  const labelError = trimmedLabel.length === 0 ? 'Enter a label.' : null;
+export const PLAN_SETTINGS_STORAGE_KEY = 'data-tracker.plan-settings.v1';
 
-  let parsedValue: number | undefined;
-  let valueError: string | null = null;
+export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
+  monthlyLimitGb: 10,
+  cycleStartDay: 1,
+  warningPercent: 80,
+};
 
-  if (trimmedValue.length === 0) {
-    valueError = 'Enter a valid number.';
-  } else {
-    const candidate = Number(trimmedValue);
-    if (!Number.isFinite(candidate)) {
-      valueError = 'Enter a valid number.';
-    } else {
-      parsedValue = Object.is(candidate, -0) ? 0 : candidate;
-    }
+export function formatBytes(bytes: number): string {
+  const safe = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
+  if (safe >= BYTES_PER_GB) {
+    return `${(safe / BYTES_PER_GB).toFixed(2)} GB`;
   }
+  if (safe >= 100 * BYTES_PER_MB) {
+    return `${Math.round(safe / BYTES_PER_MB)} MB`;
+  }
+  if (safe >= BYTES_PER_MB) {
+    return `${(safe / BYTES_PER_MB).toFixed(1)} MB`;
+  }
+  if (safe >= BYTES_PER_KB) {
+    return `${Math.round(safe / BYTES_PER_KB)} KB`;
+  }
+  return `${Math.round(safe)} B`;
+}
 
-  if (labelError || valueError || parsedValue === undefined) {
-    return { valid: false, labelError, valueError };
+export function gbToBytes(gb: number): number {
+  return Math.max(0, gb) * BYTES_PER_GB;
+}
+
+export function formatGb(gb: number): string {
+  return Number.isInteger(gb) ? `${gb} GB` : `${gb.toFixed(1)} GB`;
+}
+
+export function validatePlanSettings(
+  limitInput: string,
+  cycleDayInput: string,
+  warningInput: string,
+): PlanValidationResult {
+  const limit = Number(limitInput.trim());
+  const cycleDay = Number(cycleDayInput.trim());
+  const warning = Number(warningInput.trim());
+
+  if (!limitInput.trim() || !Number.isFinite(limit) || limit <= 0 || limit > 10000) {
+    return { valid: false, error: 'Enter a valid data limit in GB.' };
+  }
+  if (
+    !cycleDayInput.trim() ||
+    !Number.isInteger(cycleDay) ||
+    cycleDay < 1 ||
+    cycleDay > 28
+  ) {
+    return { valid: false, error: 'Cycle start day must be between 1 and 28.' };
+  }
+  if (
+    !warningInput.trim() ||
+    !Number.isInteger(warning) ||
+    warning < 10 ||
+    warning > 100
+  ) {
+    return { valid: false, error: 'Warning threshold must be between 10 and 100%.' };
   }
 
   return {
     valid: true,
-    label: trimmedLabel,
-    value: parsedValue,
-    labelError: null,
-    valueError: null,
+    error: null,
+    settings: {
+      monthlyLimitGb: Math.round(limit * 10) / 10,
+      cycleStartDay: cycleDay,
+      warningPercent: warning,
+    },
   };
 }
 
-export function sortEntriesNewestFirst(entries: DataEntry[]): DataEntry[] {
-  return [...entries].sort((a, b) => {
-    if (b.timestampMillis !== a.timestampMillis) {
-      return b.timestampMillis - a.timestampMillis;
-    }
-    return b.id - a.id;
-  });
-}
+export function evaluateLimitStatus(
+  usedBytes: number,
+  settings: PlanSettings,
+): LimitStatus {
+  const limitBytes = Math.max(1, gbToBytes(settings.monthlyLimitGb));
+  const safeUsed = Math.max(0, usedBytes);
+  const ratio = safeUsed / limitBytes;
+  const percent = Math.round(ratio * 100);
 
-export function formatNumericValue(value: number): string {
-  if (!Number.isFinite(value)) return '0';
-  const normalized = Object.is(value, -0) || value === 0 ? 0 : value;
-  if (Number.isInteger(normalized)) {
-    return normalized.toString();
+  if (safeUsed > limitBytes) {
+    return {
+      ratio: 1,
+      percent,
+      state: 'over',
+      message: `Over limit by ${formatBytes(safeUsed - limitBytes)}`,
+    };
   }
-  const fixed = normalized.toFixed(6).replace(/\.?0+$/, '');
-  return fixed === '-0' ? '0' : fixed;
-}
-
-function padTwo(n: number): string {
-  return n.toString().padStart(2, '0');
-}
-
-export function toLocalDateInputValue(timestampMillis: number): string {
-  const d = new Date(timestampMillis);
-  return `${d.getFullYear()}-${padTwo(d.getMonth() + 1)}-${padTwo(d.getDate())}`;
-}
-
-export function toLocalTimeInputValue(timestampMillis: number): string {
-  const d = new Date(timestampMillis);
-  return `${padTwo(d.getHours())}:${padTwo(d.getMinutes())}`;
-}
-
-export function combineDateTimeInputs(
-  dateStr: string,
-  timeStr: string,
-  fallbackMillis: number,
-): number {
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
-  const timeMatch = /^(\d{2}):(\d{2})$/.exec(timeStr.trim());
-  if (!dateMatch || !timeMatch) {
-    return fallbackMillis;
+  if (percent >= settings.warningPercent) {
+    return {
+      ratio: Math.min(1, ratio),
+      percent,
+      state: 'warning',
+      message: `Warning · ${percent}% of ${formatGb(settings.monthlyLimitGb)} limit`,
+    };
   }
-
-  const year = Number(dateMatch[1]);
-  const month = Number(dateMatch[2]);
-  const day = Number(dateMatch[3]);
-  const hours = Number(timeMatch[1]);
-  const minutes = Number(timeMatch[2]);
-
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hours > 23 || minutes > 59) {
-    return fallbackMillis;
-  }
-
-  const combined = new Date(year, month - 1, day, hours, minutes, 0, 0);
-  if (
-    combined.getFullYear() !== year ||
-    combined.getMonth() !== month - 1 ||
-    combined.getDate() !== day
-  ) {
-    return fallbackMillis;
-  }
-
-  return combined.getTime();
+  return {
+    ratio: Math.min(1, ratio),
+    percent,
+    state: 'normal',
+    message: `${percent}% of ${formatGb(settings.monthlyLimitGb)} limit · Day ${settings.cycleStartDay} cycle`,
+  };
 }
 
-const MONTH_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-export function formatEntryTimestamp(timestampMillis: number): string {
-  const d = new Date(timestampMillis);
-  const month = MONTH_SHORT[d.getMonth()];
-  return `${month} ${d.getDate()}, ${d.getFullYear()} · ${padTwo(d.getHours())}:${padTwo(d.getMinutes())}`;
-}
-
-export function formatDisplayDate(dateStr: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
-  if (!match) return dateStr;
-  const monthIndex = Number(match[2]) - 1;
-  if (monthIndex < 0 || monthIndex > 11) return dateStr;
-  return `${MONTH_SHORT[monthIndex]} ${Number(match[3])}, ${Number(match[1])}`;
-}
-
-export function loadEntriesFromStorage(
+export function loadPlanSettingsFromStorage(
   storage: Pick<Storage, 'getItem'> | null,
-): DataEntry[] {
-  if (!storage) return [];
+): PlanSettings {
+  if (!storage) return DEFAULT_PLAN_SETTINGS;
   try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const valid = parsed.filter((item): item is DataEntry => {
-      if (!item || typeof item !== 'object') return false;
-      const candidate = item as Record<string, unknown>;
-      return (
-        typeof candidate.id === 'number' &&
-        Number.isFinite(candidate.id) &&
-        typeof candidate.label === 'string' &&
-        candidate.label.trim().length > 0 &&
-        typeof candidate.value === 'number' &&
-        Number.isFinite(candidate.value) &&
-        typeof candidate.timestampMillis === 'number' &&
-        Number.isFinite(candidate.timestampMillis)
-      );
-    });
-    return sortEntriesNewestFirst(valid);
+    const raw = storage.getItem(PLAN_SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PLAN_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<PlanSettings>;
+    const validation = validatePlanSettings(
+      String(parsed.monthlyLimitGb ?? ''),
+      String(parsed.cycleStartDay ?? ''),
+      String(parsed.warningPercent ?? ''),
+    );
+    return validation.valid && validation.settings
+      ? validation.settings
+      : DEFAULT_PLAN_SETTINGS;
   } catch {
-    return [];
+    return DEFAULT_PLAN_SETTINGS;
   }
 }
 
-export function saveEntriesToStorage(
+export function savePlanSettingsToStorage(
   storage: Pick<Storage, 'setItem'> | null,
-  entries: DataEntry[],
+  settings: PlanSettings,
 ): void {
   if (!storage) return;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    storage.setItem(PLAN_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
   } catch {
-    // Ignore storage quota errors in restricted browser contexts.
+    // Ignore storage quota errors.
   }
 }
 
-function nextEntryId(entries: DataEntry[]): number {
-  const maxId = entries.reduce((max, entry) => Math.max(max, entry.id), 0);
-  return maxId + 1;
+interface AppSeed {
+  id: string;
+  appName: string;
+  mobileTodayMb: [number, number];
+  wifiTodayMb: [number, number];
 }
 
-export function createEntry(
-  entries: DataEntry[],
-  input: { label: string; value: number; timestampMillis: number },
-): { nextEntries: DataEntry[]; created: DataEntry } {
-  const created: DataEntry = {
-    id: nextEntryId(entries),
-    label: input.label.trim(),
-    value: Object.is(input.value, -0) ? 0 : input.value,
-    timestampMillis: input.timestampMillis,
-  };
-  return {
-    nextEntries: sortEntriesNewestFirst([created, ...entries]),
-    created,
-  };
+const APP_SEEDS: AppSeed[] = [
+  { id: 'youtube', appName: 'YouTube', mobileTodayMb: [210, 14], wifiTodayMb: [920, 42] },
+  { id: 'chrome', appName: 'Chrome', mobileTodayMb: [95, 18], wifiTodayMb: [310, 48] },
+  { id: 'instagram', appName: 'Instagram', mobileTodayMb: [128, 22], wifiTodayMb: [280, 35] },
+  { id: 'whatsapp', appName: 'WhatsApp', mobileTodayMb: [42, 31], wifiTodayMb: [88, 54] },
+  { id: 'maps', appName: 'Google Maps', mobileTodayMb: [58, 12], wifiTodayMb: [24, 6] },
+  { id: 'spotify', appName: 'Spotify', mobileTodayMb: [64, 4], wifiTodayMb: [145, 9] },
+  { id: 'hotspot', appName: 'Hotspot & tethering', mobileTodayMb: [85, 19], wifiTodayMb: [0, 0] },
+  { id: 'android', appName: 'Android System', mobileTodayMb: [18, 9], wifiTodayMb: [62, 24] },
+];
+
+const DAILY_MULTIPLIERS = [1.0, 0.86, 1.32, 0.74, 1.18, 0.95, 1.41];
+const RANGE_MULTIPLIER: Record<TimeRange, number> = {
+  today: 1,
+  week: 6.4,
+  cycle: 11.8,
+};
+
+function mbToBytes(mb: number): number {
+  return Math.round(mb * BYTES_PER_MB);
 }
 
-export function deleteEntryById(
-  entries: DataEntry[],
-  id: number,
-): { nextEntries: DataEntry[]; deleted: DataEntry | null } {
-  const target = entries.find((entry) => entry.id === id) ?? null;
-  if (!target) {
-    return { nextEntries: entries, deleted: null };
+function selectPair(seed: AppSeed, filter: NetworkFilter): [number, number] {
+  if (filter === 'mobile') return seed.mobileTodayMb;
+  if (filter === 'wifi') return seed.wifiTodayMb;
+  return [
+    seed.mobileTodayMb[0] + seed.wifiTodayMb[0],
+    seed.mobileTodayMb[1] + seed.wifiTodayMb[1],
+  ];
+}
+
+export function buildSampleUsageReport(
+  filter: NetworkFilter,
+  range: TimeRange,
+  hasUsageAccess: boolean,
+): UsageReport {
+  const mult = RANGE_MULTIPLIER[range];
+
+  if (!hasUsageAccess) {
+    // Mirrors Android TrafficStats fallback (totals since last reboot, no per-app history).
+    let rx = 0;
+    let tx = 0;
+    for (const seed of APP_SEEDS) {
+      const [mRx, mTx] = selectPair(seed, filter);
+      rx += mbToBytes(mRx * 0.65);
+      tx += mbToBytes(mTx * 0.65);
+    }
+    return {
+      hasUsageAccess: false,
+      totals: { rxBytes: rx, txBytes: tx },
+      appBreakdown: [],
+      dailyBreakdown: [],
+    };
   }
+
+  const appBreakdown: AppUsageItem[] = APP_SEEDS.map((seed) => {
+    const [baseRx, baseTx] = selectPair(seed, filter);
+    return {
+      id: seed.id,
+      appName: seed.appName,
+      rxBytes: mbToBytes(baseRx * mult),
+      txBytes: mbToBytes(baseTx * mult),
+    };
+  })
+    .filter((item) => item.rxBytes + item.txBytes > 0)
+    .sort((a, b) => b.rxBytes + b.txBytes - (a.rxBytes + a.txBytes));
+
+  const totals = appBreakdown.reduce<ByteTotals>(
+    (acc, item) => ({
+      rxBytes: acc.rxBytes + item.rxBytes,
+      txBytes: acc.txBytes + item.txBytes,
+    }),
+    { rxBytes: 0, txBytes: 0 },
+  );
+
+  const dailyBaseRx = APP_SEEDS.reduce((sum, s) => sum + selectPair(s, filter)[0], 0);
+  const dailyBaseTx = APP_SEEDS.reduce((sum, s) => sum + selectPair(s, filter)[1], 0);
+  const dayCount = range === 'today' ? 1 : range === 'week' ? 7 : 7;
+  const labels = ['Today', 'Yesterday', '2 days ago', '3 days ago', '4 days ago', '5 days ago', '6 days ago'];
+
+  const dailyBreakdown: DailyUsageItem[] = Array.from({ length: dayCount }, (_, i) => {
+    const factor = DAILY_MULTIPLIERS[i % DAILY_MULTIPLIERS.length];
+    return {
+      dateKey: `day-${i}`,
+      label: labels[i],
+      rxBytes: mbToBytes(dailyBaseRx * factor),
+      txBytes: mbToBytes(dailyBaseTx * factor),
+    };
+  });
+
   return {
-    nextEntries: entries.filter((entry) => entry.id !== id),
-    deleted: target,
+    hasUsageAccess: true,
+    totals,
+    appBreakdown,
+    dailyBreakdown,
   };
-}
-
-export function restoreEntry(entries: DataEntry[], entry: DataEntry): DataEntry[] {
-  const hasIdConflict = entries.some((existing) => existing.id === entry.id);
-  const restored = hasIdConflict ? { ...entry, id: nextEntryId(entries) } : entry;
-  return sortEntriesNewestFirst([restored, ...entries]);
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  return `${kb.toFixed(kb >= 10 ? 0 : 1)} KB`;
 }

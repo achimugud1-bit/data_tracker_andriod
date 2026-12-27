@@ -5,15 +5,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.example.datatracker.ui.TrackerScreen
-import com.example.datatracker.ui.TrackerViewModel
+import com.example.datatracker.ui.DataUsageScreen
+import com.example.datatracker.ui.DataUsageViewModel
 import com.example.datatracker.ui.theme.DataTrackerTheme
 
 class MainActivity : ComponentActivity() {
 
-    private val viewModel: TrackerViewModel by viewModels {
-        TrackerViewModel.Factory(
-            (application as DataTrackerApplication).database.dataEntryDao()
+    private val viewModel: DataUsageViewModel by viewModels {
+        DataUsageViewModel.Factory(
+            (application as DataTrackerApplication).repository
         )
     }
 
@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             DataTrackerTheme {
-                TrackerScreen(viewModel = viewModel)
+                DataUsageScreen(viewModel = viewModel)
             }
         }
     }

@@ -1,99 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STORAGE_KEY,
-  combineDateTimeInputs,
-  createEntry,
-  deleteEntryById,
+  DEFAULT_PLAN_SETTINGS,
+  PLAN_SETTINGS_STORAGE_KEY,
+  buildSampleUsageReport,
+  evaluateLimitStatus,
   formatBytes,
-  formatDisplayDate,
-  formatEntryTimestamp,
-  formatNumericValue,
-  loadEntriesFromStorage,
-  restoreEntry,
-  saveEntriesToStorage,
-  toLocalDateInputValue,
-  toLocalTimeInputValue,
-  validateEntryInput,
+  formatGb,
+  gbToBytes,
+  loadPlanSettingsFromStorage,
+  savePlanSettingsToStorage,
+  validatePlanSettings,
 } from './trackerLogic';
 
-test('validateEntryInput rejects blank label and invalid numbers', () => {
-  const emptyBoth = validateEntryInput('   ', '');
-  assert.equal(emptyBoth.valid, false);
-  assert.equal(emptyBoth.labelError, 'Enter a label.');
-  assert.equal(emptyBoth.valueError, 'Enter a valid number.');
-
-  const badNum = validateEntryInput('Coffee', 'abc');
-  assert.equal(badNum.valid, false);
-  assert.equal(badNum.labelError, null);
-  assert.equal(badNum.valueError, 'Enter a valid number.');
-
-  const infNum = validateEntryInput('Coffee', 'Infinity');
-  assert.equal(infNum.valid, false);
-  assert.equal(infNum.valueError, 'Enter a valid number.');
+test('formatBytes scales cleanly across B, KB, MB, and GB', () => {
+  assert.equal(formatBytes(-50), '0 B');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(2048), '2 KB');
+  assert.equal(formatBytes(12.4 * 1024 * 1024), '12.4 MB');
+  assert.equal(formatBytes(450 * 1024 * 1024), '450 MB');
+  assert.equal(formatBytes(2.5 * 1024 * 1024 * 1024), '2.50 GB');
 });
 
-test('validateEntryInput accepts trimmed labels, decimals, negatives, and -0', () => {
-  const dec = validateEntryInput('  Weight  ', ' 72.5 ');
-  assert.equal(dec.valid, true);
-  assert.equal(dec.label, 'Weight');
-  assert.equal(dec.value, 72.5);
-
-  const neg = validateEntryInput('Temp', '-4.25');
-  assert.equal(neg.valid, true);
-  assert.equal(neg.value, -4.25);
-
-  const negZero = validateEntryInput('Delta', '-0');
-  assert.equal(negZero.valid, true);
-  assert.equal(Object.is(negZero.value, 0), true);
-});
-
-test('formatNumericValue strips trailing decimal zeros cleanly', () => {
-  assert.equal(formatNumericValue(0), '0');
-  assert.equal(formatNumericValue(-0), '0');
-  assert.equal(formatNumericValue(42), '42');
-  assert.equal(formatNumericValue(72.5), '72.5');
-  assert.equal(formatNumericValue(-3.125), '-3.125');
-  assert.equal(formatNumericValue(1.200000), '1.2');
-});
-
-test('date and time input conversion round-trips accurately', () => {
-  const localTs = new Date(2026, 11, 27, 9, 45, 0, 0).getTime();
-  const dateStr = toLocalDateInputValue(localTs);
-  const timeStr = toLocalTimeInputValue(localTs);
-  assert.equal(dateStr, '2026-12-27');
-  assert.equal(timeStr, '09:45');
-  assert.equal(formatDisplayDate(dateStr), 'Dec 27, 2026');
-  assert.equal(formatEntryTimestamp(localTs), 'Dec 27, 2026 · 09:45');
-  assert.equal(combineDateTimeInputs('2026-12-27', '09:45', 0), localTs);
-  assert.equal(combineDateTimeInputs('2026-02-31', '09:45', 12345), 12345);
-});
-
-test('create, delete, and restore maintain newest-first ordering and preserve original metadata', () => {
-  const older = createEntry([], { label: 'Coffee', value: 2, timestampMillis: 1000 });
-  const newer = createEntry(older.nextEntries, {
-    label: 'Weight',
-    value: 71.8,
-    timestampMillis: 5000,
+test('validatePlanSettings validates limit, cycle day, and warning threshold', () => {
+  const ok = validatePlanSettings('15.5', '12', '85');
+  assert.equal(ok.valid, true);
+  assert.deepEqual(ok.settings, {
+    monthlyLimitGb: 15.5,
+    cycleStartDay: 12,
+    warningPercent: 85,
   });
 
-  assert.deepEqual(
-    newer.nextEntries.map((e) => e.label),
-    ['Weight', 'Coffee'],
-  );
-
-  const deleted = deleteEntryById(newer.nextEntries, older.created.id);
-  assert.equal(deleted.deleted?.label, 'Coffee');
-  assert.equal(deleted.nextEntries.length, 1);
-
-  const restored = restoreEntry(deleted.nextEntries, deleted.deleted!);
-  assert.equal(restored.length, 2);
-  assert.equal(restored[1].label, 'Coffee');
-  assert.equal(restored[1].value, 2);
-  assert.equal(restored[1].timestampMillis, 1000);
+  assert.equal(validatePlanSettings('0', '1', '80').valid, false);
+  assert.equal(validatePlanSettings('10', '29', '80').valid, false);
+  assert.equal(validatePlanSettings('10', '1', '5').valid, false);
 });
 
-test('storage helpers load, save, and ignore corrupt payloads', () => {
+test('evaluateLimitStatus detects normal, warning, and over-limit states', () => {
+  const settings = { monthlyLimitGb: 10, cycleStartDay: 1, warningPercent: 80 };
+
+  const normal = evaluateLimitStatus(gbToBytes(4), settings);
+  assert.equal(normal.state, 'normal');
+  assert.equal(normal.percent, 40);
+
+  const warning = evaluateLimitStatus(gbToBytes(8.5), settings);
+  assert.equal(warning.state, 'warning');
+  assert.equal(warning.percent, 85);
+  assert.match(warning.message, /Warning/);
+
+  const over = evaluateLimitStatus(gbToBytes(11.2), settings);
+  assert.equal(over.state, 'over');
+  assert.equal(over.ratio, 1);
+  assert.match(over.message, /Over limit by 1.20 GB/);
+  assert.equal(formatGb(10), '10 GB');
+  assert.equal(formatGb(10.5), '10.5 GB');
+});
+
+test('plan settings storage persists and falls back cleanly on corrupt JSON', () => {
   const store = new Map<string, string>();
   const mockStorage = {
     getItem: (key: string) => store.get(key) ?? null,
@@ -102,23 +65,41 @@ test('storage helpers load, save, and ignore corrupt payloads', () => {
     },
   };
 
-  saveEntriesToStorage(mockStorage, [
-    { id: 1, label: 'Mileage', value: 120, timestampMillis: 100 },
-    { id: 2, label: 'Water', value: 1.5, timestampMillis: 200 },
-  ]);
+  savePlanSettingsToStorage(mockStorage, {
+    monthlyLimitGb: 20,
+    cycleStartDay: 15,
+    warningPercent: 75,
+  });
 
-  const loaded = loadEntriesFromStorage(mockStorage);
-  assert.deepEqual(
-    loaded.map((e) => e.id),
-    [2, 1],
-  );
+  assert.deepEqual(loadPlanSettingsFromStorage(mockStorage), {
+    monthlyLimitGb: 20,
+    cycleStartDay: 15,
+    warningPercent: 75,
+  });
 
-  store.set(STORAGE_KEY, '{not valid json');
-  assert.deepEqual(loadEntriesFromStorage(mockStorage), []);
+  store.set(PLAN_SETTINGS_STORAGE_KEY, '{corrupt');
+  assert.deepEqual(loadPlanSettingsFromStorage(mockStorage), DEFAULT_PLAN_SETTINGS);
 });
 
-test('formatBytes formats small and kilobyte sizes clearly', () => {
-  assert.equal(formatBytes(480), '480 B');
-  assert.equal(formatBytes(1536), '1.5 KB');
-  assert.equal(formatBytes(14336), '14 KB');
+test('buildSampleUsageReport reflects network filter, range, and permission state', () => {
+  const mobileCycle = buildSampleUsageReport('mobile', 'cycle', true);
+  const wifiCycle = buildSampleUsageReport('wifi', 'cycle', true);
+  const allCycle = buildSampleUsageReport('all', 'cycle', true);
+
+  assert.ok(mobileCycle.appBreakdown.length > 0);
+  assert.ok(mobileCycle.dailyBreakdown.length === 7);
+  assert.ok(
+    allCycle.totals.rxBytes + allCycle.totals.txBytes >
+      mobileCycle.totals.rxBytes + mobileCycle.totals.txBytes,
+  );
+  assert.ok(
+    allCycle.totals.rxBytes + allCycle.totals.txBytes >
+      wifiCycle.totals.rxBytes + wifiCycle.totals.txBytes,
+  );
+
+  const denied = buildSampleUsageReport('mobile', 'cycle', false);
+  assert.equal(denied.hasUsageAccess, false);
+  assert.equal(denied.appBreakdown.length, 0);
+  assert.equal(denied.dailyBreakdown.length, 0);
+  assert.ok(denied.totals.rxBytes > 0);
 });

@@ -10,18 +10,18 @@ interface ProjectOverviewPanelProps {
 }
 
 const KEY_FILE_PATHS = [
-  'app/src/main/java/com/example/datatracker/ui/TrackerScreen.kt',
-  'app/src/main/java/com/example/datatracker/ui/TrackerViewModel.kt',
-  'app/src/main/java/com/example/datatracker/data/DataEntryDao.kt',
-  'gradle/libs.versions.toml',
+  'app/src/main/java/com/example/datatracker/data/DataUsageRepository.kt',
+  'app/src/main/java/com/example/datatracker/ui/DataUsageScreen.kt',
+  'app/src/main/java/com/example/datatracker/ui/DataUsageViewModel.kt',
+  'app/src/main/AndroidManifest.xml',
 ];
 
 const PROJECT_SPECS = [
   { label: 'Package ID', value: 'com.example.datatracker', mono: true },
-  { label: 'Persistence', value: 'Room 2.7.0 SQLite (local only)', mono: false },
-  { label: 'UI Stack', value: 'Jetpack Compose · Material 3 · BOM 2025.01.00', mono: false },
-  { label: 'Build Toolchain', value: 'Gradle 8.11.1 · AGP 8.8.0 · Kotlin 2.1.0 · KSP', mono: false },
-  { label: 'SDK Targets', value: 'Min SDK 26 (Android 8.0) · Target SDK 35', mono: false },
+  { label: 'Android Usage APIs', value: 'NetworkStatsManager · TrafficStats fallback', mono: false },
+  { label: 'Local Storage', value: 'Room 2.7.0 SQLite (plan settings & snapshots)', mono: false },
+  { label: 'Permissions', value: 'PACKAGE_USAGE_STATS · QUERY_ALL_PACKAGES', mono: true },
+  { label: 'Build Toolchain', value: 'Gradle 8.11.1 · AGP 8.8.0 · Kotlin 2.1.0 · API 35', mono: false },
 ];
 
 export function ProjectOverviewPanel({
@@ -42,10 +42,10 @@ export function ProjectOverviewPanel({
           Android project · {files.length} files · {formatBytes(totalBytes)}
         </p>
         <h2 className="text-[clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-tight text-[#111827]">
-          Offline Kotlin &amp; Compose tracker ready for Android Studio
+          Mobile &amp; Wi-Fi internet data usage tracker for Android
         </h2>
         <p className="max-w-[62ch] text-[15px] leading-relaxed text-[#5C6470]">
-          Test the add, list, timestamp edit, and delete-with-undo loop directly on the left. Every Kotlin, Gradle, and resource file bundled in this repository is live-inspectable and exports as a standalone Gradle project via Download ZIP.
+          Reads real cellular and Wi-Fi download/upload bytes via Android’s <code className="font-mono text-[#111827]">NetworkStatsManager</code>, breaks down usage per app and by day, and tracks your monthly data limit offline in Room SQLite. The preview on the left uses sample data because browsers cannot query OS-level traffic stats.
         </p>
 
         <div className="mt-2 flex flex-wrap items-center gap-3">
@@ -63,7 +63,7 @@ export function ProjectOverviewPanel({
             className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#D5D9E0] bg-white px-4 text-sm font-medium text-[#111827] transition-colors duration-150 hover:border-[#0F5C6E] hover:text-[#0F5C6E] focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <Terminal className="h-4 w-4" aria-hidden="true" />
-            GitHub &amp; sideload guide
+            GitHub &amp; APK guide
           </button>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function ProjectOverviewPanel({
               <dt className="text-sm text-[#5C6470]">{spec.label}</dt>
               <dd
                 className={`text-sm font-medium text-[#111827] sm:text-right ${
-                  spec.mono ? 'font-mono text-[13px]' : ''
+                  spec.mono ? 'font-mono text-[12.5px]' : ''
                 }`}
               >
                 {spec.value}
@@ -90,7 +90,7 @@ export function ProjectOverviewPanel({
           ))}
         </dl>
         <p className="mt-3 text-xs leading-relaxed text-[#5C6470]">
-          Includes <code className="font-mono text-[#111827]">gradle-wrapper.properties</code> targeting Gradle 8.11.1 without a synthetic wrapper JAR; Android Studio automatically syncs the wrapper when you open the project folder.
+          After installing the APK, grant <strong>Usage access</strong> to Data Tracker once so Android permits reading historical mobile and Wi-Fi traffic per app.
         </p>
       </div>
 

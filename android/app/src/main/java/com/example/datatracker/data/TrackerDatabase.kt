@@ -5,9 +5,13 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [DataEntry::class], version = 1, exportSchema = false)
+@Database(
+    entities = [PlanSettings::class, UsageSnapshot::class],
+    version = 1,
+    exportSchema = false
+)
 abstract class TrackerDatabase : RoomDatabase() {
-    abstract fun dataEntryDao(): DataEntryDao
+    abstract fun trackerDao(): TrackerDao
 
     companion object {
         @Volatile
@@ -18,7 +22,7 @@ abstract class TrackerDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     TrackerDatabase::class.java,
-                    "data_tracker.db"
+                    "internet_data_tracker.db"
                 ).build().also { instance = it }
             }
         }
